@@ -1,0 +1,386 @@
+// strings - string utilities for NEXA.
+//
+// NEXA has no substring or character-access builtin, so everything here is
+// built from the three string operations the language does provide:
+// concatenation, ==, len(), and split(). Every public action is prefixed
+// with str_ because imported action names share one global namespace.
+//
+// Important: len() counts UTF-8 BYTES, not characters. len("hello") is 5,
+// but len("あいう") is 9 (3 bytes per character). Widths and offsets in
+// this package therefore follow len() and are measured in bytes.
+
+// Join an array of strings with a separator between elements.
+// An empty array joins to "".
+action str_join(parts, sep) {
+    var result = ""
+    var i = 0
+    while i < len(parts) {
+        if i > 0 {
+            result = result + sep
+        }
+        result = result + parts[i]
+        i = i + 1
+    }
+    return result
+}
+
+// Repeat text count times. count <= 0 gives "".
+action str_repeat(text, count) {
+    var result = ""
+    var i = 0
+    while i < count {
+        result = result + text
+        i = i + 1
+    }
+    return result
+}
+
+// True if needle occurs in text. An empty needle is always contained.
+action str_contains(text, needle) {
+    if needle == "" {
+        return true
+    }
+    return len(split(text, needle)) > 1
+}
+
+// True if text begins with prefix. An empty prefix always matches.
+action str_starts_with(text, prefix) {
+    if prefix == "" {
+        return true
+    }
+    var parts = split(text, prefix)
+    if len(parts) < 2 {
+        return false
+    }
+    return parts[0] == ""
+}
+
+// Internal helper: a marker string that occurs in text + marker only
+// at the boundary between them. The marker is a run of one character
+// (longer than text itself) that text does not end with, so no
+// occurrence of it can start inside text. Appending it turns "does
+// text end with suffix" into a split() search for suffix + marker,
+// which stays correct even when suffix overlaps an earlier occurrence
+// (split("aaa", "aa") alone would hide that "aaa" ends with "aa").
+action str_end_marker(text) {
+    var parts = split(text, "a")
+    var marker_char = "a"
+    if len(parts) > 1 and parts[len(parts) - 1] == "" {
+        marker_char = "b"
+    }
+    return str_repeat(marker_char, len(text) + 1)
+}
+
+// True if text ends with suffix. An empty suffix always matches.
+action str_ends_with(text, suffix) {
+    if suffix == "" {
+        return true
+    }
+    if len(suffix) > len(text) {
+        return false
+    }
+    var marker = str_end_marker(text)
+    return len(split(text + marker, suffix + marker)) > 1
+}
+
+// Number of non-overlapping occurrences of needle in text.
+// An empty needle counts as 0. Overlapping matches are not counted:
+// str_count_occurrences("aaa", "aa") is 1, not 2.
+action str_count_occurrences(text, needle) {
+    if needle == "" {
+        return 0
+    }
+    if text == "" {
+        return 0
+    }
+    return len(split(text, needle)) - 1
+}
+
+// Replace every non-overlapping occurrence of needle with replacement.
+// An empty needle leaves text unchanged.
+action str_replace(text, needle, replacement) {
+    if needle == "" {
+        return text
+    }
+    return str_join(split(text, needle), replacement)
+}
+
+// Remove prefix from the start of text. If text does not start with
+// prefix (or prefix is empty), text is returned unchanged.
+action str_remove_prefix(text, prefix) {
+    if prefix == "" {
+        return text
+    }
+    if not str_starts_with(text, prefix) {
+        return text
+    }
+    var parts = split(text, prefix)
+    var result = parts[1]
+    var i = 2
+    while i < len(parts) {
+        result = result + prefix + parts[i]
+        i = i + 1
+    }
+    return result
+}
+
+// Remove suffix from the end of text. If text does not end with
+// suffix (or suffix is empty), text is returned unchanged.
+action str_remove_suffix(text, suffix) {
+    if suffix == "" {
+        return text
+    }
+    if len(suffix) > len(text) {
+        return text
+    }
+    var marker = str_end_marker(text)
+    var parts = split(text + marker, suffix + marker)
+    if len(parts) < 2 {
+        return text
+    }
+    return parts[0]
+}
+
+// Byte offset of the first occurrence of needle in text, or -1 if absent.
+// An empty needle matches at offset 0. The offset counts UTF-8 bytes,
+// matching len(): str_index_of("あいx", "x") is 6.
+action str_index_of(text, needle) {
+    if needle == "" {
+        return 0
+    }
+    var parts = split(text, needle)
+    if len(parts) < 2 {
+        return -1
+    }
+    return len(parts[0])
+}
+
+// Byte offset of the last non-overlapping occurrence of needle in
+// text (the occurrences split() finds), or -1 if absent. Overlapping
+// occurrences after the last split() match are not reported:
+// str_last_index_of("aaa", "aa") is 0, not 1. An empty needle matches
+// at the end, offset len(text).
+action str_last_index_of(text, needle) {
+    if needle == "" {
+        return len(text)
+    }
+    var parts = split(text, needle)
+    if len(parts) < 2 {
+        return -1
+    }
+    return len(text) - len(parts[len(parts) - 1]) - len(needle)
+}
+
+// Remove leading spaces, tabs, newlines, and carriage returns.
+action str_trim_left(text) {
+    var result = text
+    var done = false
+    while not done {
+        if str_starts_with(result, " ") {
+            result = str_remove_prefix(result, " ")
+        } else if str_starts_with(result, "\t") {
+            result = str_remove_prefix(result, "\t")
+        } else if str_starts_with(result, "\n") {
+            result = str_remove_prefix(result, "\n")
+        } else if str_starts_with(result, "\r") {
+            result = str_remove_prefix(result, "\r")
+        } else {
+            done = true
+        }
+    }
+    return result
+}
+
+// Remove trailing spaces, tabs, newlines, and carriage returns.
+action str_trim_right(text) {
+    var result = text
+    var done = false
+    while not done {
+        if str_ends_with(result, " ") {
+            result = str_remove_suffix(result, " ")
+        } else if str_ends_with(result, "\t") {
+            result = str_remove_suffix(result, "\t")
+        } else if str_ends_with(result, "\n") {
+            result = str_remove_suffix(result, "\n")
+        } else if str_ends_with(result, "\r") {
+            result = str_remove_suffix(result, "\r")
+        } else {
+            done = true
+        }
+    }
+    return result
+}
+
+// Remove leading and trailing spaces, tabs, newlines, and carriage
+// returns. Interior whitespace is preserved. A string of only
+// whitespace trims to "".
+action str_trim(text) {
+    return str_trim_right(str_trim_left(text))
+}
+
+// True if text is the empty string.
+action str_is_empty(text) {
+    return text == ""
+}
+
+// True if text is empty or contains only spaces, tabs, newlines,
+// and carriage returns.
+action str_is_blank(text) {
+    return str_trim(text) == ""
+}
+
+// Pad text with spaces on the left until it is width bytes long
+// (width is measured with len(), i.e. in UTF-8 bytes). If text is
+// already at least width bytes, it is returned unchanged.
+action str_pad_left(text, width) {
+    var missing = width - len(text)
+    if missing <= 0 {
+        return text
+    }
+    return str_repeat(" ", missing) + text
+}
+
+// Pad text with spaces on the right until it is width bytes long.
+// If text is already at least width bytes, it is returned unchanged.
+action str_pad_right(text, width) {
+    var missing = width - len(text)
+    if missing <= 0 {
+        return text
+    }
+    return text + str_repeat(" ", missing)
+}
+
+// Center text in a field width bytes wide, padding with spaces.
+// When the padding is odd, the extra space goes on the right.
+// If text is already at least width bytes, it is returned unchanged.
+action str_center(text, width) {
+    var missing = width - len(text)
+    if missing <= 0 {
+        return text
+    }
+    var left = missing / 2
+    var right = missing - left
+    return str_repeat(" ", left) + text + str_repeat(" ", right)
+}
+
+// Uppercase ASCII letters a-z. All other characters (including
+// non-ASCII letters) are left unchanged.
+action str_to_upper(text) {
+    var result = text
+    result = str_replace(result, "a", "A")
+    result = str_replace(result, "b", "B")
+    result = str_replace(result, "c", "C")
+    result = str_replace(result, "d", "D")
+    result = str_replace(result, "e", "E")
+    result = str_replace(result, "f", "F")
+    result = str_replace(result, "g", "G")
+    result = str_replace(result, "h", "H")
+    result = str_replace(result, "i", "I")
+    result = str_replace(result, "j", "J")
+    result = str_replace(result, "k", "K")
+    result = str_replace(result, "l", "L")
+    result = str_replace(result, "m", "M")
+    result = str_replace(result, "n", "N")
+    result = str_replace(result, "o", "O")
+    result = str_replace(result, "p", "P")
+    result = str_replace(result, "q", "Q")
+    result = str_replace(result, "r", "R")
+    result = str_replace(result, "s", "S")
+    result = str_replace(result, "t", "T")
+    result = str_replace(result, "u", "U")
+    result = str_replace(result, "v", "V")
+    result = str_replace(result, "w", "W")
+    result = str_replace(result, "x", "X")
+    result = str_replace(result, "y", "Y")
+    result = str_replace(result, "z", "Z")
+    return result
+}
+
+// Lowercase ASCII letters A-Z. All other characters (including
+// non-ASCII letters) are left unchanged.
+action str_to_lower(text) {
+    var result = text
+    result = str_replace(result, "A", "a")
+    result = str_replace(result, "B", "b")
+    result = str_replace(result, "C", "c")
+    result = str_replace(result, "D", "d")
+    result = str_replace(result, "E", "e")
+    result = str_replace(result, "F", "f")
+    result = str_replace(result, "G", "g")
+    result = str_replace(result, "H", "h")
+    result = str_replace(result, "I", "i")
+    result = str_replace(result, "J", "j")
+    result = str_replace(result, "K", "k")
+    result = str_replace(result, "L", "l")
+    result = str_replace(result, "M", "m")
+    result = str_replace(result, "N", "n")
+    result = str_replace(result, "O", "o")
+    result = str_replace(result, "P", "p")
+    result = str_replace(result, "Q", "q")
+    result = str_replace(result, "R", "r")
+    result = str_replace(result, "S", "s")
+    result = str_replace(result, "T", "t")
+    result = str_replace(result, "U", "u")
+    result = str_replace(result, "V", "v")
+    result = str_replace(result, "W", "w")
+    result = str_replace(result, "X", "x")
+    result = str_replace(result, "Y", "y")
+    result = str_replace(result, "Z", "z")
+    return result
+}
+
+// Split text into words separated by runs of spaces, tabs, newlines,
+// or carriage returns. Empty and all-whitespace strings give an
+// empty array.
+action str_words(text) {
+    var normalized = str_replace(text, "\t", " ")
+    normalized = str_replace(normalized, "\n", " ")
+    normalized = str_replace(normalized, "\r", " ")
+    var parts = split(normalized, " ")
+    // An empty Array(String) to collect into: split("", " ") is [].
+    var words = split("", " ")
+    var i = 0
+    while i < len(parts) {
+        if parts[i] != "" {
+            append(words, parts[i])
+        }
+        i = i + 1
+    }
+    return words
+}
+
+// Number of words in text, where words are separated by runs of
+// spaces, tabs, newlines, or carriage returns.
+action str_count_words(text) {
+    return len(str_words(text))
+}
+
+// Wrap text to lines of at most width bytes (measured with len()),
+// breaking at word boundaries and joining lines with "\n".
+// Whitespace runs collapse to single spaces. A word longer than
+// width is placed on its own line unbroken, since NEXA cannot cut a
+// string at an arbitrary position. width < 1 returns text unchanged;
+// empty or all-whitespace text wraps to "".
+action str_wrap(text, width) {
+    if width < 1 {
+        return text
+    }
+    var words = str_words(text)
+    if len(words) == 0 {
+        return ""
+    }
+    var lines = split("", " ")
+    var line = words[0]
+    var i = 1
+    while i < len(words) {
+        if len(line) + 1 + len(words[i]) <= width {
+            line = line + " " + words[i]
+        } else {
+            append(lines, line)
+            line = words[i]
+        }
+        i = i + 1
+    }
+    append(lines, line)
+    return str_join(lines, "\n")
+}

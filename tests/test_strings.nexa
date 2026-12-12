@@ -1,0 +1,168 @@
+// Tests for the strings package. Run with: nexa test
+import "../src/main.nexa"
+
+// str_join
+assert(str_join(["a", "b", "c"], ", ") == "a, b, c")
+assert(str_join(["only"], ", ") == "only")
+assert(str_join(["a", "b"], "") == "ab")
+var no_parts = ["x"]
+remove_at(no_parts, 0)
+assert(str_join(no_parts, ", ") == "")
+
+// str_repeat
+assert(str_repeat("ab", 3) == "ababab")
+assert(str_repeat("ab", 1) == "ab")
+assert(str_repeat("ab", 0) == "")
+assert(str_repeat("ab", -2) == "")
+assert(str_repeat("", 5) == "")
+
+// str_contains
+assert(str_contains("hello world", "o w"))
+assert(str_contains("hello", "hello"))
+assert(not str_contains("hello", "z"))
+assert(not str_contains("", "a"))
+assert(str_contains("hello", ""))
+assert(str_contains("", ""))
+
+// str_starts_with / str_ends_with
+assert(str_starts_with("hello", "he"))
+assert(str_starts_with("hello", "hello"))
+assert(not str_starts_with("hello", "lo"))
+assert(not str_starts_with("hi", "hello"))
+assert(not str_starts_with("", "a"))
+assert(str_starts_with("hello", ""))
+assert(str_starts_with("", ""))
+assert(str_ends_with("hello", "lo"))
+assert(str_ends_with("hello", "hello"))
+assert(not str_ends_with("hello", "he"))
+assert(not str_ends_with("hi", "hello"))
+assert(not str_ends_with("", "a"))
+assert(str_ends_with("hello", ""))
+assert(str_ends_with("", ""))
+// Suffixes overlapping an earlier occurrence still count.
+assert(str_ends_with("aaa", "aa"))
+assert(str_ends_with("ababab", "bab"))
+assert(not str_ends_with("baaa", "ba"))
+assert(str_ends_with("xx", "x"))
+
+// str_count_occurrences (non-overlapping)
+assert(str_count_occurrences("a,b,c", ",") == 2)
+assert(str_count_occurrences("aaaa", "aa") == 2)
+assert(str_count_occurrences("aaa", "aa") == 1)
+assert(str_count_occurrences("hello", "z") == 0)
+assert(str_count_occurrences("", "a") == 0)
+assert(str_count_occurrences("hello", "") == 0)
+
+// str_replace
+assert(str_replace("hello world", "o", "0") == "hell0 w0rld")
+assert(str_replace("aaaa", "aa", "b") == "bb")
+assert(str_replace("hello", "z", "x") == "hello")
+assert(str_replace("hello", "", "x") == "hello")
+assert(str_replace("", "a", "b") == "")
+assert(str_replace("a-b-c", "-", "") == "abc")
+
+// str_remove_prefix / str_remove_suffix
+assert(str_remove_prefix("hello", "he") == "llo")
+assert(str_remove_prefix("hello", "hello") == "")
+assert(str_remove_prefix("hello", "lo") == "hello")
+assert(str_remove_prefix("hello", "") == "hello")
+assert(str_remove_prefix("aaa", "aa") == "a")
+assert(str_remove_suffix("hello", "lo") == "hel")
+assert(str_remove_suffix("hello", "hello") == "")
+assert(str_remove_suffix("hello", "he") == "hello")
+assert(str_remove_suffix("hello", "") == "hello")
+assert(str_remove_suffix("aaa", "aa") == "a")
+assert(str_remove_suffix("baaa", "ba") == "baaa")
+assert(str_remove_suffix("ababab", "bab") == "aba")
+
+// str_index_of / str_last_index_of (byte offsets)
+assert(str_index_of("hello", "ll") == 2)
+assert(str_index_of("hello", "h") == 0)
+assert(str_index_of("hello", "z") == -1)
+assert(str_index_of("hello", "") == 0)
+assert(str_index_of("", "a") == -1)
+assert(str_last_index_of("a,b,a", ",") == 3)
+assert(str_last_index_of("hello", "l") == 3)
+assert(str_last_index_of("hello", "z") == -1)
+assert(str_last_index_of("hello", "") == 5)
+// Last non-overlapping occurrence: overlapping matches are not reported.
+assert(str_last_index_of("aaa", "aa") == 0)
+// len() counts UTF-8 bytes: each Japanese character below is 3 bytes.
+assert(len("あいう") == 9)
+assert(str_index_of("あいx", "x") == 6)
+assert(str_last_index_of("xあx", "x") == 4)
+
+// str_trim_left / str_trim_right / str_trim
+assert(str_trim("  hello  ") == "hello")
+assert(str_trim("\t\n hello world \r\n") == "hello world")
+assert(str_trim("hello") == "hello")
+assert(str_trim("") == "")
+assert(str_trim("   \t\n  ") == "")
+assert(str_trim("  a  b  ") == "a  b")
+assert(str_trim_left("  hello  ") == "hello  ")
+assert(str_trim_right("  hello  ") == "  hello")
+assert(str_trim_left("\t\thello") == "hello")
+assert(str_trim_right("hello\n\n") == "hello")
+
+// str_is_empty / str_is_blank
+assert(str_is_empty(""))
+assert(not str_is_empty(" "))
+assert(not str_is_empty("a"))
+assert(str_is_blank(""))
+assert(str_is_blank(" \t\n\r "))
+assert(not str_is_blank(" a "))
+assert(not str_is_blank("a"))
+
+// str_pad_left / str_pad_right / str_center (width in bytes, via len)
+assert(str_pad_left("42", 5) == "   42")
+assert(str_pad_left("42", 2) == "42")
+assert(str_pad_left("42", 1) == "42")
+assert(str_pad_left("", 3) == "   ")
+assert(str_pad_right("42", 5) == "42   ")
+assert(str_pad_right("42", 2) == "42")
+assert(str_pad_right("42", 0) == "42")
+assert(str_center("ab", 6) == "  ab  ")
+assert(str_center("ab", 5) == " ab  ")
+assert(str_center("ab", 2) == "ab")
+assert(str_center("ab", 1) == "ab")
+// "あ" is 3 bytes, so padding it to width 5 adds 2 spaces.
+assert(str_pad_left("あ", 5) == "  あ")
+assert(str_pad_right("あ", 5) == "あ  ")
+
+// str_to_upper / str_to_lower (ASCII only)
+assert(str_to_upper("hello") == "HELLO")
+assert(str_to_upper("aBc123!") == "ABC123!")
+assert(str_to_upper("") == "")
+assert(str_to_upper("あa") == "あA")
+assert(str_to_lower("HELLO") == "hello")
+assert(str_to_lower("AbC123!") == "abc123!")
+assert(str_to_lower("") == "")
+assert(str_to_lower("あA") == "あa")
+
+// str_words / str_count_words
+var words = str_words("  the  quick\tbrown\nfox ")
+assert(len(words) == 4)
+assert(words[0] == "the")
+assert(words[1] == "quick")
+assert(words[2] == "brown")
+assert(words[3] == "fox")
+assert(len(str_words("")) == 0)
+assert(len(str_words("  \t\n ")) == 0)
+assert(str_count_words("one two three") == 3)
+assert(str_count_words("  one   two  ") == 2)
+assert(str_count_words("") == 0)
+assert(str_count_words(" \t\n ") == 0)
+assert(str_count_words("single") == 1)
+
+// str_wrap
+assert(str_wrap("the quick brown fox", 10) == "the quick\nbrown fox")
+assert(str_wrap("hello", 10) == "hello")
+assert(str_wrap("abcdefghij kl", 5) == "abcdefghij\nkl")
+assert(str_wrap("a  b   c", 3) == "a b\nc")
+assert(str_wrap("hello world", 0) == "hello world")
+assert(str_wrap("hello world", -1) == "hello world")
+assert(str_wrap("", 10) == "")
+assert(str_wrap("   ", 10) == "")
+assert(str_wrap("one two three four", 7) == "one two\nthree\nfour")
+
+print("all strings tests passed")
